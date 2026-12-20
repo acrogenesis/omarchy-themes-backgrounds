@@ -31,6 +31,7 @@ else
 fi
 
 (( ${#files[@]} > 0 )) || { echo "no background files found" >&2; exit 1; }
+python3 .github/scripts/check-layout.py --names "${files[@]}"
 
 check_one() {
   local f=$1

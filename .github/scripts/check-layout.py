@@ -7,8 +7,31 @@ import tomllib
 import xml.etree.ElementTree as ET
 
 
+def check_names(directory):
+    originals = set()
+    variants = []
+    for image in directory.iterdir():
+        if image.name.startswith('.') or image.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.svg'}:
+            continue
+        if not image.is_file() or image.is_symlink():
+            continue
+        stem, separator, label = image.stem.partition('@')
+        if separator:
+            if not label or '@' in label:
+                raise ValueError(f'invalid variant name: {image.name}')
+            variants.append((stem, image.name))
+        elif stem in originals:
+            raise ValueError(f'duplicate background stem: {stem}')
+        else:
+            originals.add(stem)
+    for stem, name in variants:
+        if stem not in originals:
+            raise ValueError(f'no original for variant: {name}')
+    return originals
+
+
 def check_settings(path):
-    stems = {p.stem for p in path.parent.iterdir() if p.suffix in {'.jpg', '.jpeg', '.png', '.webp', '.svg'} and '@' not in p.stem}
+    stems = check_names(path.parent)
     settings = tomllib.loads(path.read_text())
     if not settings:
         raise ValueError('empty layout')
@@ -48,7 +71,12 @@ def check_vector(path, max_edge):
 
 path = Path(sys.argv[1])
 try:
-    if path.name == 'backgrounds.toml':
+    if sys.argv[1] == '--names':
+        # Check variants even in themes without a layout file. A selected
+        # file may depend on an original outside the requested subset.
+        for path in sorted({Path(name).parent for name in sys.argv[2:]}):
+            check_names(path)
+    elif path.name == 'backgrounds.toml':
         check_settings(path)
     else:
         check_vector(path, int(sys.argv[2]))
